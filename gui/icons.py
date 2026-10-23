@@ -417,6 +417,32 @@ def _chevron(direction: int) -> Callable[[QPainter, Colors], None]:
     return draw
 
 
+def _arrow(direction: int) -> Callable[[QPainter, Colors], None]:
+    """Flecha hacia arriba (``direction`` = -1) o hacia abajo (1) en un círculo: subir o bajar una fila."""
+    def draw(p: QPainter, c: Colors) -> None:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(c.blue))
+        p.drawEllipse(QPointF(32, 32), 25, 25)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(_pen("#FFFFFF", 6))
+        top, bottom = (19, 45) if direction > 0 else (45, 19)
+        p.drawLine(QPointF(32, top), QPointF(32, bottom))
+        head = 11 * direction
+        p.drawPolyline(_polygon([(32 - 11, bottom - head), (32, bottom), (32 + 11, bottom - head)]))
+    return draw
+
+
+def _sort(p: QPainter, c: Colors) -> None:
+    """Ordenar: barras de largo decreciente y una flecha hacia abajo."""
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen(c.ink, 6))
+    for y, length in ((17, 34), (32, 24), (47, 14)):
+        p.drawLine(QPointF(8, y), QPointF(8 + length, y))
+    p.setPen(_pen(c.blue, 6))
+    p.drawLine(QPointF(53, 12), QPointF(53, 50))
+    p.drawPolyline(_polygon([(44, 41), (53, 51), (62, 41)]))
+
+
 def _project_node(p: QPainter, c: Colors) -> None:
     """Raíz del árbol: el proyecto (una carpeta de obra con su hoja)."""
     _folder(p, c)
@@ -439,6 +465,7 @@ _DRAWINGS: dict[str, Callable[[QPainter, Colors], None]] = {
     "new_bar": _new_bar, "edit_bar": _edit_bar, "delete_bar": _delete_bar,
     "export_excel": _excel, "export_pdf": _pdf, "detail": _detail,
     "next_project": _chevron(1), "previous_project": _chevron(-1),
+    "move_up": _arrow(-1), "move_down": _arrow(1), "sort": _sort,
     "project": _project_node, "group": _group_node, "element": _cube,
 }
 

@@ -241,6 +241,12 @@ comercial (6, 9 y 12 m) y se recomienda la que menos acero compra.
 * **Árbol del proyecto**: proyecto → estructura / nivel → subestructura → elemento. Los dos niveles de agrupación son
   **opcionales** (un puente no tiene niveles: ver *Obras sin niveles*); el tipo de elemento puede ser viga, columna, zapata, losa, muro u **otros**.
 * **Barras del elemento**: tabla con el dibujo de cada forma, sus cotas y el largo de los ganchos.
+* **Orden de las barras**: el orden de la tabla es el de la planilla, el de Excel y PDF y el que se guarda en el proyecto. **Subir** y
+  **Bajar** (las flechas junto a *Eliminar*, el menú *Barra* o Alt+↑ / Alt+↓) mueven la barra seleccionada una fila; la marca seguirá
+  seleccionada y sus sub-marcas se mueven con ella (las sub-filas no se pueden mover por separado). **Ordenar** (botón o *Barra → Ordenar por
+  marca*) reordena todas las barras del elemento por su marca, de forma ascendente o descendente: **alfabético** (letra por letra, sin
+  distinguir mayúsculas: `A1, A10, A2, B1`), **numérico** (por el primer número de la marca, `A12` = 12; las marcas sin número, al final) y
+  **alfanumérico** (los números por su valor: `A1, A2, A10, B1`). Después del orden automático se puede seguir ajustando a mano.
 * **Diálogo de barra** con vista previa en vivo: muestra el esquema, la longitud de corte (Σ cotas, ajuste por dobleces,
   extensiones), el peso y los errores geométricos; no permite aceptar una barra imposible, con marca repetida o más larga que
   la barra comercial.
@@ -304,6 +310,7 @@ nombre de la forma y las observaciones no van en la tabla (están en el diálogo
 core/
   geometry.py       GeometryError y fórmulas de doblez (tangente, arco, deducción)
   rebar.py          Rebar, SteelGrade, ganchos estándar, radios de doblez y catálogo #3–#11 y #14
+  marksort.py       orden de las marcas: alfabético, numérico y alfanumérico (natural), ascendente o descendente
   cutlength.py      CutLength (desglose del cálculo), HookInfo (largo de cada gancho), roscas de la barra, Supply y BarPart (barras y sub-marcas de una pieza)
   splice.py         uniones entre barras comerciales: traslape de norma, reparto en sub-marcas con traslape o acoplador (roscas de la unión)
   coupler.py        roscas para acoplador (corta / larga), rótulos, leyendas y conteo de acopladores

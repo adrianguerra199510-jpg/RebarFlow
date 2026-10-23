@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
+from core.marksort import sort_marks
 from core.rebar import Rebar
 from core.shape_codes import CutLength, ShapeCode
 
@@ -113,3 +114,22 @@ class StructuralElement:
         group = RebarGroup(mark, rebar, shape, quantity, description)
         self.groups.append(group)
         return group
+
+    def sort_groups(self, mode: str, descending: bool = False) -> bool:
+        """Ordena las marcas del elemento por su nombre (alfabético, numérico o alfanumérico: ver :mod:`core.marksort`).
+
+        El orden es el de la planilla y se guarda con el proyecto. Devuelve si el orden cambió.
+        """
+        ordered = sort_marks(self.groups, mode, descending, key=lambda group: group.mark)
+        changed = any(new is not old for new, old in zip(ordered, self.groups, strict=True))
+        self.groups[:] = ordered
+        return changed
+
+    def move_group(self, group: RebarGroup, delta: int) -> bool:
+        """Sube (``delta`` < 0) o baja (``delta`` > 0) una marca esa cantidad de lugares; falso si no se pudo mover."""
+        index = next(i for i, g in enumerate(self.groups) if g is group)
+        target = index + delta
+        if delta == 0 or not 0 <= target < len(self.groups):
+            return False
+        self.groups.insert(target, self.groups.pop(index))
+        return True

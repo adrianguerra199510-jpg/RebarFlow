@@ -222,6 +222,7 @@ _ICON_LABELS = {
     "edit_element": "Editar elemento", "delete_element": "Eliminar elemento", "sample": "Abrir ejemplo",
     "catalog": "Catálogo", "bridge": "Puente", "next_project": "Siguiente", "previous_project": "Anterior",
     "project": "Árbol: proyecto", "group": "Árbol: grupo", "element": "Árbol: elemento",
+    "move_up": "Subir barra", "move_down": "Bajar barra", "sort": "Ordenar por marca",
 }
 
 

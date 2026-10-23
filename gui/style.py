@@ -113,6 +113,7 @@ QDockWidget {{ font-weight: bold; color: {t.text}; }}
 QDockWidget::title {{ background: {t.dock_title}; padding: 6px; }}
 QStatusBar {{ background: {t.toolbar}; color: {t.text}; }}
 QPushButton {{ padding: 5px 14px; }}
+QPushButton#moveButton {{ padding: 5px 6px; }}
 QScrollArea {{ background: {t.panel}; }}
 QScrollArea > QWidget > QWidget {{ background: {t.panel}; }}
 QToolTip {{ background: {t.panel}; color: {t.text}; border: 1px solid {t.border}; }}

@@ -10,10 +10,11 @@ from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QApplication, QDockWidget, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QSplitter, QTabWidget, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QSizePolicy, QSplitter, QTabWidget, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from core.element import ElementType, StructuralElement
+from core.marksort import MODE_ALPHA, MODE_NAMES, MODE_NATURAL, MODE_NUMERIC
 from core.project import DEFAULT_PROJECT_NAME, Project
 from core.serialization import FILE_SUFFIX, load_project, project_from_dict, project_to_dict, save_project
 from engine.bbs_calculator import BBSCalculator, BBSResult, LinePart, ScheduleLine
@@ -110,10 +111,33 @@ class MainWindow(QMainWindow):
         self.btn_add_bar.clicked.connect(self.add_bar)
         self.btn_edit_bar.clicked.connect(self.edit_bar)
         self.btn_delete_bar.clicked.connect(self.delete_bar)
-        header = QHBoxLayout()
-        header.addWidget(self.element_title, stretch=1)
+        # Orden de las marcas: subir / bajar la fila seleccionada y ordenar por marca.
+        self.btn_move_up = QPushButton()
+        self.btn_move_down = QPushButton()
+        for button, tip, slot in ((self.btn_move_up, "Sube la barra seleccionada una fila (Alt+↑)", self.move_bar_up),
+                                  (self.btn_move_down, "Baja la barra seleccionada una fila (Alt+↓)", self.move_bar_down)):
+            button.setObjectName("moveButton")
+            button.setToolTip(tip)
+            button.setFixedWidth(40)
+            button.clicked.connect(slot)
+        self.btn_sort = QPushButton("Ordenar")
+        self.btn_sort.setToolTip("Ordena las barras por su marca: alfabético, numérico o alfanumérico")
+        self._sort_menus: list[QMenu] = []
+        self.btn_sort.setMenu(self._build_sort_menu(self.btn_sort))
+        # El título del elemento va en su propia línea y los botones debajo, alineados a la derecha: así el título no se
+        # aprieta cuando la ventana es estrecha.
+        self.element_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
         for button in (self.btn_add_bar, self.btn_edit_bar, self.btn_delete_bar):
-            header.addWidget(button)
+            buttons.addWidget(button)
+        buttons.addSpacing(10)
+        for button in (self.btn_move_up, self.btn_move_down, self.btn_sort):
+            buttons.addWidget(button)
+        header = QVBoxLayout()
+        header.setSpacing(6)
+        header.addWidget(self.element_title)
+        header.addLayout(buttons)
 
         self.bars_table = ScheduleTable(grouped=False)
         self.bars_table.itemSelectionChanged.connect(self._on_bar_selection)
@@ -175,8 +199,11 @@ class MainWindow(QMainWindow):
         for action, name in self._icon_names.items():
             action.setIcon(icons.icon(name))
         for button, name in ((self.btn_add_bar, "new_bar"), (self.btn_edit_bar, "edit_bar"),
-                             (self.btn_delete_bar, "delete_bar")):
+                             (self.btn_delete_bar, "delete_bar"), (self.btn_move_up, "move_up"),
+                             (self.btn_move_down, "move_down"), (self.btn_sort, "sort")):
             button.setIcon(icons.icon(name))
+        for menu in self._sort_menus:
+            menu.setIcon(icons.icon("sort"))
 
     def _build_actions(self) -> None:
         self.act_new = self._action("Nuevo proyecto", self.new_project, icon="new_project",
@@ -215,6 +242,10 @@ class MainWindow(QMainWindow):
         self.act_add_bar = self._action("Nueva barra", self.add_bar, icon="new_bar", shortcut="Ctrl+B")
         self.act_edit_bar = self._action("Editar barra", self.edit_bar, icon="edit_bar")
         self.act_delete_bar = self._action("Eliminar barra", self.delete_bar, icon="delete_bar")
+        self.act_move_up = self._action("Subir barra", self.move_bar_up, icon="move_up", shortcut="Alt+Up",
+                                        tip="Sube la barra seleccionada una fila en la planilla")
+        self.act_move_down = self._action("Bajar barra", self.move_bar_down, icon="move_down", shortcut="Alt+Down",
+                                          tip="Baja la barra seleccionada una fila en la planilla")
         self.act_excel = self._action("Exportar a Excel…", self.export_excel, icon="export_excel", shortcut="Ctrl+E",
                                       tip="Planilla en Excel con el esquema de cada barra")
         self.act_pdf = self._action("Exportar a PDF…", self.export_pdf, icon="export_pdf", shortcut="Ctrl+P",
@@ -274,8 +305,10 @@ class MainWindow(QMainWindow):
         for action in (self.act_add_element, self.act_edit_element, self.act_delete_element):
             element_menu.addAction(action)
         bar_menu = menu.addMenu("&Barra")
-        for action in (self.act_add_bar, self.act_edit_bar, self.act_delete_bar):
-            bar_menu.addAction(action)
+        for action in (self.act_add_bar, self.act_edit_bar, self.act_delete_bar, None, self.act_move_up, self.act_move_down):
+            bar_menu.addSeparator() if action is None else bar_menu.addAction(action)
+        self.sort_menu = self._build_sort_menu(bar_menu)
+        bar_menu.addMenu(self.sort_menu)
         view_menu = menu.addMenu("&Ver")
         view_menu.addAction(self.act_detail)
         view_menu.addAction(self.act_theme)
@@ -461,6 +494,15 @@ class MainWindow(QMainWindow):
         editable = line is not None and part is None
         for widget in (self.act_edit_bar, self.act_delete_bar, self.btn_edit_bar, self.btn_delete_bar):
             widget.setEnabled(editable)
+        groups = self._element.groups if self._element is not None else []
+        index = next((i for i, g in enumerate(groups) if g is line.group), None) if editable else None
+        for widget in (self.act_move_up, self.btn_move_up):
+            widget.setEnabled(index is not None and index > 0)
+        for widget in (self.act_move_down, self.btn_move_down):
+            widget.setEnabled(index is not None and index < len(groups) - 1)
+        can_sort = len(groups) >= 2
+        self.btn_sort.setEnabled(can_sort)
+        self.sort_menu.menuAction().setEnabled(can_sort)
         if part is not None:
             self.statusBar().showMessage(
                 f"{part.mark} es una sub-marca de {line.mark} y no se edita: para cambiarla, modifique la marca "
@@ -587,6 +629,56 @@ class MainWindow(QMainWindow):
             return
         if self._ask("Eliminar barra", f"¿Eliminar la marca {line.mark} de {element.name}?"):
             self.delete_group(element, line.group)
+
+    # ------------------------------------------------------------------ orden de las barras
+    def _build_sort_menu(self, parent: QWidget) -> QMenu:
+        """Menú «Ordenar por marca»: alfabético, numérico y alfanumérico, cada uno ascendente y descendente."""
+        menu = QMenu("Ordenar por marca", parent)
+        entries = (
+            (MODE_ALPHA, "Alfabético", "letra por letra: A1, A10, A2, B1", ("A → Z", "Z → A")),
+            (MODE_NUMERIC, "Numérico", "por el número de la marca (A12 = 12), sin número al final",
+             ("menor a mayor", "mayor a menor")),
+            (MODE_NATURAL, "Alfanumérico", "los números por su valor: A1, A2, A10, B1", ("ascendente", "descendente")),
+        )
+        for k, (mode, title, tip, directions) in enumerate(entries):
+            if k:
+                menu.addSeparator()
+            for descending, direction in enumerate(directions):
+                action = menu.addAction(f"{title} ({direction})", lambda m=mode, d=bool(descending): self.sort_bars(m, d))
+                action.setStatusTip(f"Ordena las barras por marca, {title.lower()}: {tip}")
+        self._sort_menus.append(menu)
+        return menu
+
+    def sort_bars(self, mode: str, descending: bool = False) -> None:
+        """Ordena las marcas del elemento seleccionado por su nombre; el orden queda en el proyecto (y en Excel y PDF)."""
+        element = self._element
+        if element is None or len(element.groups) < 2:
+            return
+        line = self.current_line()
+        mark = line.mark if line is not None else None
+        order = f"{MODE_NAMES[mode]} {'descendente' if descending else 'ascendente'}"
+        if element.sort_groups(mode, descending):
+            self._mark_modified()
+            self.refresh(select=element, select_mark=mark)
+            self.statusBar().showMessage(f"Barras de {element.name} ordenadas por marca: {order}.", 6000)
+        else:
+            self.statusBar().showMessage(f"Las barras de {element.name} ya estaban ordenadas por marca: {order}.", 6000)
+
+    def _move_bar(self, delta: int) -> None:
+        element, line = self._element, self.current_line()
+        if element is None or line is None or self.current_part() is not None:  # una sub-marca se mueve con su marca
+            return
+        if element.move_group(line.group, delta):
+            self._mark_modified()
+            self.refresh(select=element, select_mark=line.mark)
+
+    def move_bar_up(self) -> None:
+        """Sube la barra seleccionada una fila."""
+        self._move_bar(-1)
+
+    def move_bar_down(self) -> None:
+        """Baja la barra seleccionada una fila."""
+        self._move_bar(1)
 
     # ------------------------------------------------------------------ proyecto y archivos
     def edit_project_properties(self, index: int | None = None) -> None:

@@ -923,3 +923,120 @@ def test_the_sub_rows_of_a_spiral_draw_spirals_and_the_detail_panel_shows_that_s
     details = window.detail.details.text()
     assert "F1.2" in window.detail.title.text() and "rosca corta al inicio, rosca larga al final" in details
     assert window.detail.preview.pixmap() is not None and not window.detail.preview.pixmap().isNull()
+
+
+# ------------------------------------------------------------------ orden de las barras
+def _marks(window):
+    table = window.bars_table
+    return [table.item(r, 0).text() for r in range(table.rowCount())
+            if table.item(r, 0) and table.part_for_row(r) is None and table.line_for_row(r) is not None]
+
+
+def _element_with_marks(window, marks, name="O-1"):
+    element = StructuralElement(name, ElementType.BEAM, "Nivel 9", 1)
+    for index, mark in enumerate(marks):
+        element.add_group(mark, get_rebar("#4"), Stirrup(200 + 10 * index, 300), 1 + index)
+    window.project.elements.append(element)
+    window.refresh(select=element)
+    return element
+
+
+def test_the_bars_panel_has_move_and_sort_controls_with_icons(window):
+    for button in (window.btn_move_up, window.btn_move_down, window.btn_sort):
+        assert not button.icon().isNull()
+    assert window.btn_sort.menu() is not None and window.btn_sort.text() == "Ordenar"
+    menu_texts = [a.text() for a in window.btn_sort.menu().actions() if a.text()]
+    assert menu_texts == ["Alfabético (A → Z)", "Alfabético (Z → A)", "Numérico (menor a mayor)",
+                          "Numérico (mayor a menor)", "Alfanumérico (ascendente)", "Alfanumérico (descendente)"]
+    menus = {a.text().replace("&", ""): a.menu() for a in window.menuBar().actions() if a.menu()}
+    bar_menu = menus["Barra"]
+    assert window.act_move_up in bar_menu.actions() and window.act_move_down in bar_menu.actions()
+    assert window.act_move_up.shortcut().toString() == "Alt+Up" and window.act_move_down.shortcut().toString() == "Alt+Down"
+    assert any(a.menu() is window.sort_menu for a in bar_menu.actions())
+    assert [a.text() for a in window.sort_menu.actions() if a.text()] == menu_texts
+
+
+def test_sort_menu_orders_the_bars_by_mark_and_keeps_the_selection(window):
+    _element_with_marks(window, ["B1", "A10", "A2", "A1"])
+    assert _marks(window) == ["B1", "A10", "A2", "A1"]
+    window.bars_table.selectRow(window.bars_table.row_of("A2"))
+    modes = {a.text(): a for a in window.btn_sort.menu().actions() if a.text()}
+    modes["Alfanumérico (ascendente)"].trigger()
+    assert _marks(window) == ["A1", "A2", "A10", "B1"] and window.current_line().mark == "A2" and window.modified
+    modes["Alfabético (A → Z)"].trigger()
+    assert _marks(window) == ["A1", "A10", "A2", "B1"]
+    modes["Numérico (mayor a menor)"].trigger()
+    assert _marks(window) == ["A10", "A2", "B1", "A1"]  # por el número: 10, 2, 1 (B1) y 1 (A1)
+    modes["Alfanumérico (descendente)"].trigger()
+    assert _marks(window) == ["B1", "A10", "A2", "A1"]
+    assert "ordenadas por marca" in window.statusBar().currentMessage()
+    window.modified = False
+    modes["Alfanumérico (descendente)"].trigger()  # ya estaban así: no cambia nada ni marca el proyecto como modificado
+    assert not window.modified and "ya estaban ordenadas" in window.statusBar().currentMessage()
+
+
+def test_move_buttons_raise_and_lower_the_selected_bar_one_row_at_a_time(window):
+    _element_with_marks(window, ["A1", "A2", "A3"])
+    window.bars_table.selectRow(window.bars_table.row_of("A1"))
+    assert not window.btn_move_up.isEnabled() and not window.act_move_up.isEnabled()  # ya es la primera
+    assert window.btn_move_down.isEnabled() and window.act_move_down.isEnabled()
+    window.btn_move_down.click()
+    assert _marks(window) == ["A2", "A1", "A3"] and window.current_line().mark == "A1" and window.modified
+    window.act_move_down.trigger()
+    assert _marks(window) == ["A2", "A3", "A1"]
+    assert not window.btn_move_down.isEnabled() and window.btn_move_up.isEnabled()  # llegó al final
+    window.move_bar_down()  # no hace nada más allá del final
+    assert _marks(window) == ["A2", "A3", "A1"]
+    window.act_move_up.trigger()
+    window.btn_move_up.click()
+    assert _marks(window) == ["A1", "A2", "A3"] and window.current_line().mark == "A1"
+
+
+def test_the_manual_order_reaches_the_project_table_the_exports_and_the_saved_file(window, tmp_path):
+    element = _element_with_marks(window, ["Q1", "Q2", "Q3"])
+    window.bars_table.selectRow(window.bars_table.row_of("Q3"))
+    window.btn_move_up.click()
+    window.btn_move_up.click()
+    assert [g.mark for g in element.groups] == ["Q3", "Q1", "Q2"]
+    assert [line.mark for line in window.result.lines if line.element is element] == ["Q3", "Q1", "Q2"]
+    window.write_project(tmp_path / "orden.rebarflow")
+    from core.serialization import load_project
+
+    saved = next(e for e in load_project(tmp_path / "orden.rebarflow").elements if e.name == "O-1")
+    assert [g.mark for g in saved.groups] == ["Q3", "Q1", "Q2"]
+    from openpyxl import load_workbook
+
+    sheet = load_workbook(window.write_excel(tmp_path / "orden.xlsx")).worksheets[0]
+    assert [str(row[0].value) for row in sheet.iter_rows() if row[0].value in {"Q1", "Q2", "Q3"}] == ["Q3", "Q1", "Q2"]
+
+
+def test_sub_rows_cannot_be_moved_and_a_master_mark_moves_with_its_sub_marks(window):
+    _window_with_split_bars(window)  # A1 (se divide en A1.1…A1.3), F1 (F1.1…F1.3) y B1
+    table = window.bars_table
+    table.selectRow(table.row_of("A1") + 2)  # una sub-fila: A1.2
+    assert window.current_part() is not None
+    assert not any(w.isEnabled() for w in (window.btn_move_up, window.btn_move_down, window.act_move_up, window.act_move_down))
+    window.move_bar_down()
+    assert _marks(window) == ["A1", "F1", "B1"]  # no se movió
+    table.selectRow(table.row_of("F1"))
+    window.btn_move_up.click()
+    rows = [table.item(r, 0).text() for r in range(table.rowCount()) if table.item(r, 0)]
+    assert rows[:8] == ["F1", "F1.1", "F1.2", "F1.3", "A1", "A1.1", "A1.2", "A1.3"]  # las sub-marcas siguen a su marca
+
+
+def test_controls_follow_the_selection_and_the_number_of_bars(window):
+    from core.project import Project
+
+    controls = (window.btn_sort, window.btn_move_up, window.btn_move_down, window.act_move_up, window.act_move_down)
+    window.set_project(Project())  # sin elementos
+    assert not any(w.isEnabled() for w in controls)
+    _element_with_marks(window, ["A1"])
+    window.bars_table.selectRow(0)
+    assert not any(w.isEnabled() for w in controls)  # con una sola barra no hay nada que ordenar ni mover
+    window.sort_bars("natural")
+    window.move_bar_up()
+    window.move_bar_down()
+    assert not window.modified and _marks(window) == ["A1"]
+    _element_with_marks(window, ["B1", "B2"], name="O-2")
+    window.bars_table.selectRow(0)
+    assert window.btn_sort.isEnabled() and window.btn_move_down.isEnabled() and not window.btn_move_up.isEnabled()
