@@ -404,3 +404,42 @@ Para un estribo poligonal cerrado se hereda de `ClosedPolyShape`; para geometrí
 * Las piezas se cortan de barras rectas; las espirales llegan en carrete o, a elección, se arman con barras individuales. Las espirales de barras y las barras rectas más largas que la barra comercial se dividen solas en sub-marcas unidas con traslape o acoplador; una forma doblada (L, U, estribo…) más larga que la barra comercial no se divide: hay que partirla en marcas traslapadas a mano.
 * Los acopladores se cuentan como la mitad de los extremos roscados; si una rosca se une a una barra que no está en la planilla, el conteo es una estimación.
 * La cinta de proyectos no restaura los proyectos abiertos la próxima vez que se inicia la aplicación: cada sesión empieza con un proyecto vacío.
+
+## Servidor MCP (controlar RebarFlow desde Claude)
+
+`mcp_server/` es un servidor [MCP](https://modelcontextprotocol.io) con el que Claude crea y edita proyectos
+`.rebarflow`, agrega elementos y barras, calcula y exporta las planillas a Excel y PDF. Trabaja sobre los mismos
+archivos que abre la aplicación gráfica, así que lo que hace Claude se puede revisar y seguir editando en la app.
+
+Herramientas: `list_shapes`, `list_bars`, `list_projects`, `create_project`, `create_sample_project`, `get_project`,
+`update_project`, `add_element`, `remove_element`, `add_bar_group`, `remove_bar_group`, `calculate`, `export_schedule`.
+Los archivos se guardan en la carpeta de trabajo `REBARFLOW_WORKDIR` (por defecto `~/RebarFlow`); no puede salir de ella.
+
+```bash
+pip install -e ".[mcp]"
+```
+
+**Claude Desktop** (Configuración → Desarrollador → Editar configuración, `claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "rebarflow": {
+      "command": "python",
+      "args": ["-m", "mcp_server"],
+      "cwd": "C:\\ruta\\a\\RebarFlow",
+      "env": { "REBARFLOW_WORKDIR": "C:\\Users\\yo\\Documents\\RebarFlow" }
+    }
+  }
+}
+```
+
+(Si `cwd` no es respetado, use `"command": "rebarflow-mcp"` tras instalar el paquete.) Reinicie Claude Desktop y pida,
+por ejemplo: *«Crea un proyecto "Casa López" con una viga V-1 de 4 unidades, 3 barras #5 rectas de 5.6 m y estribos
+#3 de 220×420 cada 15 cm en 4.5 m, y exporta la planilla»*.
+
+**Claude Code**: `claude mcp add rebarflow -- python -m mcp_server` (desde la carpeta del repositorio).
+
+**claude.ai (conector remoto)**: `python -m mcp_server --http --host 0.0.0.0 --port 8765` expone el servidor en
+`http://<host>:8765/mcp`; para usarlo desde claude.ai debe publicarse por HTTPS (p. ej. con un túnel) y añadirse en
+Configuración → Conectores → Añadir conector personalizado. No tiene autenticación: no lo exponga sin protegerlo.

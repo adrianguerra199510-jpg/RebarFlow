@@ -8,7 +8,11 @@ dependencies = ["openpyxl>=3.1", "pillow>=10.1", "reportlab>=4.0"]
 
 [project.optional-dependencies]
 gui = ["PySide6-Essentials>=6.5"]
-dev = ["pytest>=7", "PySide6-Essentials>=6.5"]
+mcp = ["mcp>=2"]
+dev = ["pytest>=7", "PySide6-Essentials>=6.5", "mcp>=2"]
+
+[project.scripts]
+rebarflow-mcp = "mcp_server.server:main"
 
 [project.gui-scripts]
 rebarflow = "gui.app:run"
@@ -18,7 +22,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["core", "engine", "exporters", "gui"]
+packages = ["core", "engine", "exporters", "gui", "mcp_server"]
 py-modules = ["main", "sample_project"]
 
 [tool.pytest.ini_options]
