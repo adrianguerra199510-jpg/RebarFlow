@@ -45,8 +45,9 @@ mcp_analysis = Analysis(  # noqa: F821
     pathex=[str(ROOT)],
     binaries=[],
     datas=[],
-    hiddenimports=collect_submodules("mcp") + collect_submodules("uvicorn"),
-    excludes=["tkinter", "unittest", "pydoc", "pytest", "PySide6"],
+    hiddenimports=collect_submodules("mcp", filter=lambda name: not name.startswith("mcp.cli"), on_error="ignore")
+    + collect_submodules("uvicorn", on_error="ignore"),
+    excludes=["tkinter", "unittest", "pydoc", "pytest", "PySide6", "mcp.cli", "typer"],
     noarchive=False,
 )
 mcp_pyz = PYZ(mcp_analysis.pure)  # noqa: F821
