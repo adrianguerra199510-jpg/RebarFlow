@@ -27,6 +27,7 @@ from gui.icon import theme_icon
 from gui.project_bar import ProjectBar
 from gui.session import ProjectSession
 from gui.tables import CuttingPlanTable, ScheduleTable, SummaryView
+from gui.claude_button import ClaudeButton
 from gui.widgets import BarDetailPanel, ThemeButton
 from sample_project import build_bridge_project, build_catalog_project, build_project
 
@@ -321,7 +322,15 @@ class MainWindow(QMainWindow):
         self.theme_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.theme_button.setIconSize(QSize(18, 18))
         self.theme_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        menu.setCornerWidget(self.theme_button, Qt.Corner.TopRightCorner)
+        # A su izquierda, el interruptor «Claude» (conecta o desconecta la app del asistente).
+        self.claude_button = ClaudeButton(self)
+        corner = self.corner_widget = QWidget(menu)
+        corner_layout = QHBoxLayout(corner)
+        corner_layout.setContentsMargins(0, 0, 0, 0)
+        corner_layout.setSpacing(8)
+        corner_layout.addWidget(self.claude_button)
+        corner_layout.addWidget(self.theme_button)
+        menu.setCornerWidget(corner, Qt.Corner.TopRightCorner)
         self._update_theme_action()
         self._apply_icons()
 
@@ -874,6 +883,7 @@ class MainWindow(QMainWindow):
     def write_project(self, path: Path) -> None:
         save_project(self.project, path)
         self.path, self.modified = path, False
+        self.claude_button.remember(self.session)
         self._update_chrome()
         self.statusBar().showMessage(f"Proyecto guardado en {path}", 6000)
 

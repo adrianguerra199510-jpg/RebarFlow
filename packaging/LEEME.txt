@@ -13,6 +13,13 @@ COMO USARLO
    en sub-marcas (A1.1, A1.2...) unidas con traslape o con acoplador; con acoplador se elige la
    rosca de cada extremo (larga + corta, corta + corta o larga + larga).
 6. Exporte la planilla con los botones "Exportar a Excel" y "Exportar a PDF".
+7. CONECTAR CON CLAUDE: el boton verde "Claude conectado" (arriba a la derecha) viene
+   encendido y registra RebarFlow en Claude Desktop. La primera vez, cierre Claude Desktop por
+   completo y vuelva a abrirlo. Luego pidale a Claude, por ejemplo: "crea una planilla para una
+   viga V-1 con 3 barras #5 de 5.6 m y estribos #3 de 220x420 y exportala". Los proyectos que
+   Claude crea o modifica se abren y se actualizan solos en la ventana.
+   Toque el boton para desconectar (queda gris): Claude deja de tener acceso al instante.
+   RebarFlow-MCP.exe es el servidor que usa Claude Desktop; no hace falta abrirlo.
 
 REQUISITOS
 Windows 10 (version 1809 o superior) o Windows 11, de 64 bits.

@@ -545,7 +545,7 @@ def test_closed_detail_panel_can_be_reopened(window):
 # ------------------------------------------------------------------ modo nocturno
 def test_theme_button_sits_in_the_top_right_corner_and_switches_the_whole_interface(window, qapp, _isolate_theme):
     button = window.theme_button
-    assert window.menuBar().cornerWidget(Qt.Corner.TopRightCorner) is button
+    assert window.menuBar().cornerWidget(Qt.Corner.TopRightCorner) is button.parent()
     assert button.defaultAction() is window.act_theme and window.act_theme.text() == "Modo nocturno"
     assert not style.current().dark and "#F4F6FA" in qapp.styleSheet()
     menus = {action.text().replace("&", ""): action.menu() for action in window.menuBar().actions()}

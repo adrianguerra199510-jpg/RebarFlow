@@ -48,3 +48,54 @@ def test_paths_cannot_escape_workdir(tmp_path, monkeypatch):
     from mcp_server.server import _resolve
     with pytest.raises(ValueError):
         _resolve("../fuera.rebarflow")
+
+
+def test_toggle_disconnects_and_app_button(tmp_path, monkeypatch):
+    monkeypatch.setenv("REBARFLOW_WORKDIR", str(tmp_path))
+    from mcp_server import connection
+
+    assert connection.is_enabled()  # encendido por defecto
+    connection.set_enabled(False)
+
+    async def scenario():
+        async with Client(mcp) as client:
+            return await client.call_tool("list_bars", {})
+
+    result = asyncio.run(scenario())
+    assert result.is_error and "desactivada" in result.content[0].text
+    connection.set_enabled(True)
+
+
+def test_claude_button_in_window(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
+    from gui.app import create_application
+    from gui.main_window import MainWindow
+    from core.serialization import save_project
+    from mcp_server import connection
+    from sample_project import build_project
+
+    app = create_application([], dark=False)
+    window = MainWindow()
+    button = window.claude_button
+    assert button.isChecked() and connection.is_registered()
+    button.click()
+    assert not connection.is_enabled() and "desconectado" in button.text()
+    button.click()
+    assert connection.is_enabled()
+
+    # Claude pide abrir un proyecto y luego lo modifica: la ventana lo abre y lo recarga.
+    path = tmp_path / "p.rebarflow"
+    project = build_project()
+    save_project(project, path)
+    connection.request_open(path)
+    button.poll()
+    assert window.path == path
+    project.elements.pop()
+    save_project(project, path)
+    import os
+    os.utime(path, (1, 1))
+    button.poll()
+    assert len(window.project.elements) == len(project.elements)
+    window.session.modified = False
+    window.close()
+    app.processEvents()

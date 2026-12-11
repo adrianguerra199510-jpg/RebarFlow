@@ -16,6 +16,11 @@ from pathlib import Path
 def self_test(folder: Path) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     report: list[str] = []
+    # El botón «Claude» no debe tocar la configuración real del usuario durante la comprobación.
+    import os
+
+    os.environ["REBARFLOW_CONFIG_DIR"] = str(folder / "config")
+    os.environ["CLAUDE_DESKTOP_CONFIG"] = str(folder / "claude_desktop_config.json")
     try:
         from gui.app import create_application
         from gui.main_window import MainWindow
@@ -88,6 +93,16 @@ def self_test(folder: Path) -> int:
             report.append(f"{name}: {size} bytes")
             if size == 0:
                 raise RuntimeError(f"{name} está vacío")
+        # Botón «Claude»: encendido por defecto, registrado en Claude Desktop; un clic lo desconecta.
+        from mcp_server import connection
+
+        if not (window.claude_button.isChecked() and connection.is_registered()):
+            raise RuntimeError("el botón Claude no arrancó conectado y registrado")
+        window.claude_button.click()
+        if connection.is_enabled():
+            raise RuntimeError("el botón Claude no desconectó")
+        window.claude_button.click()
+        report.append(f"Claude: {window.claude_button.text()} ({connection.server_command()['command']})")
         report.append("SELF-TEST OK")
         code = 0
     except Exception:  # noqa: BLE001 - se informa cualquier fallo del empaquetado

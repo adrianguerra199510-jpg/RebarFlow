@@ -16,17 +16,20 @@ Las rutas relativas se resuelven dentro de la carpeta de trabajo (``REBARFLOW_WO
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from core.element import ElementType, StructuralElement
 from core.project import PAPER_SIZES, Project
 from core.rebar import get_rebar, list_rebars
 from core.serialization import FILE_SUFFIX, load_project, save_project
 from core.shape_codes import available_shapes, create_shape
+from mcp_server.connection import is_enabled, request_open
 from engine.bbs_calculator import BBSCalculator, BBSResult
 from exporters.excel_exporter import ExcelExporter
 from exporters.pdf_exporter import PdfExporter
@@ -40,6 +43,27 @@ mcp = MCPServer(
         "Todas las cotas están en milímetros; las barras se designan como '#3'…'#14'."
     ),
 )
+
+
+DISABLED_MESSAGE = ("La conexión con Claude está desactivada en RebarFlow. Pida al usuario que encienda el botón "
+                    "«Claude» en la barra de herramientas de la aplicación.")
+
+
+def tool():
+    """Como ``mcp.tool()``, pero la herramienta se niega a trabajar si el interruptor de la app está apagado."""
+    def decorate(func):
+        @functools.wraps(func)
+        def guarded(*args, **kwargs):
+            if not is_enabled():
+                raise ToolError(DISABLED_MESSAGE)
+            try:
+                return func(*args, **kwargs)
+            except ToolError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - el mensaje (en español) llega a Claude para que corrija
+                raise ToolError(f"{type(exc).__name__}: {exc}") from exc
+        return mcp.tool()(guarded)
+    return decorate
 
 
 # ---------------------------------------------------------------------- utilidades
@@ -126,7 +150,7 @@ def _summary(project: Project) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------- catálogo
-@mcp.tool()
+@tool()
 def list_shapes() -> list[dict[str, Any]]:
     """Catálogo de formas: código, nombre y parámetros (nombre, tipo, valor por defecto, opciones). Cotas en mm."""
     shapes = []
@@ -140,14 +164,14 @@ def list_shapes() -> list[dict[str, Any]]:
     return shapes
 
 
-@mcp.tool()
+@tool()
 def list_bars() -> list[dict[str, Any]]:
     """Barras disponibles con diámetro (mm) y masa lineal (kg/m)."""
     return [{"designation": r.designation, "diameter_mm": r.diameter_mm, "kg_per_m": r.linear_mass_kg_m}
             for r in list_rebars()]
 
 
-@mcp.tool()
+@tool()
 def list_projects() -> list[str]:
     """Proyectos .rebarflow de la carpeta de trabajo (rutas relativas)."""
     root = workdir()
@@ -155,7 +179,7 @@ def list_projects() -> list[str]:
 
 
 # ---------------------------------------------------------------------- proyecto
-@mcp.tool()
+@tool()
 def create_project(path: str, name: str, author: str = "", stock_length_mm: float = 12000.0,
                    paper: str = "letter", client: str = "", work_code: str = "", drawing: str = "",
                    schedule_number: str = "", delivery_date: str = "", overwrite: bool = False) -> dict[str, Any]:
@@ -172,7 +196,7 @@ def create_project(path: str, name: str, author: str = "", stock_length_mm: floa
     return {"path": str(target), "project": _summary(project)}
 
 
-@mcp.tool()
+@tool()
 def create_sample_project(path: str = "ejemplo.rebarflow", overwrite: bool = False) -> dict[str, Any]:
     """Crea el proyecto de ejemplo de RebarFlow (zapatas, columnas y vigas en 2 niveles)."""
     from sample_project import build_project
@@ -185,14 +209,14 @@ def create_sample_project(path: str = "ejemplo.rebarflow", overwrite: bool = Fal
     return {"path": str(target), "project": _summary(project)}
 
 
-@mcp.tool()
+@tool()
 def get_project(path: str) -> dict[str, Any]:
     """Contenido del proyecto: elementos (con su índice) y grupos de barras con su longitud de corte."""
     target, project = _load(path)
     return {"path": str(target), "project": _summary(project)}
 
 
-@mcp.tool()
+@tool()
 def update_project(path: str, name: str | None = None, author: str | None = None,
                    stock_length_mm: float | None = None, length_rounding_mm: float | None = None,
                    reusable_remnant_mm: float | None = None, paper: str | None = None,
@@ -208,7 +232,7 @@ def update_project(path: str, name: str | None = None, author: str | None = None
 
 
 # ---------------------------------------------------------------------- elementos y barras
-@mcp.tool()
+@tool()
 def add_element(path: str, name: str, element_type: str, level: str = "", quantity: int = 1,
                 substructure: str = "") -> dict[str, Any]:
     """Agrega un elemento estructural. ``element_type``: BEAM, COLUMN, FOOTING, SLAB, WALL u OTHER
@@ -220,7 +244,7 @@ def add_element(path: str, name: str, element_type: str, level: str = "", quanti
     return {"index": len(project.elements) - 1, "element": name, "level": level}
 
 
-@mcp.tool()
+@tool()
 def remove_element(path: str, element: str, level: str | None = None) -> str:
     """Elimina un elemento (por nombre, o por índice como texto, p. ej. '2')."""
     target, project = _load(path)
@@ -230,7 +254,7 @@ def remove_element(path: str, element: str, level: str | None = None) -> str:
     return f"Eliminado {found.name} ({found.level})."
 
 
-@mcp.tool()
+@tool()
 def add_bar_group(path: str, element: str, mark: str, bar: str, shape: str, dimensions: dict[str, Any],
                   quantity: int, description: str = "", level: str | None = None,
                   standard_hooks: bool = False) -> dict[str, Any]:
@@ -258,7 +282,7 @@ def add_bar_group(path: str, element: str, mark: str, bar: str, shape: str, dime
             "dimensions": vars(shape_obj)}
 
 
-@mcp.tool()
+@tool()
 def remove_bar_group(path: str, element: str, mark: str, level: str | None = None) -> str:
     """Elimina la marca ``mark`` de un elemento."""
     target, project = _load(path)
@@ -271,8 +295,17 @@ def remove_bar_group(path: str, element: str, mark: str, level: str | None = Non
     return f"Eliminada la marca {mark} de {found.name}."
 
 
+@tool()
+def open_in_app(path: str) -> str:
+    """Abre el proyecto en la aplicación RebarFlow si está abierta (aparece como una pestaña nueva en unos segundos).
+    Los proyectos ya abiertos en la app se recargan solos cuando se modifican con estas herramientas."""
+    target, _ = _load(path)
+    request_open(target)
+    return f"Se pidió a RebarFlow que abra {target}."
+
+
 # ---------------------------------------------------------------------- cálculo y exportación
-@mcp.tool()
+@tool()
 def calculate(path: str) -> dict[str, Any]:
     """Calcula la planilla: filas por marca, resumen por diámetro (peso, barras comerciales, desperdicio) y avisos."""
     _, project = _load(path)
@@ -297,7 +330,7 @@ def calculate(path: str) -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@tool()
 def export_schedule(path: str, excel: bool = True, pdf: bool = True, output_name: str | None = None) -> dict[str, str]:
     """Exporta la planilla del proyecto a Excel (.xlsx) y/o PDF junto al proyecto (o a ``output_name``)."""
     target, project = _load(path)

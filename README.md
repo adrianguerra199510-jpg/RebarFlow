@@ -411,8 +411,13 @@ Para un estribo poligonal cerrado se hereda de `ClosedPolyShape`; para geometrí
 `.rebarflow`, agrega elementos y barras, calcula y exporta las planillas a Excel y PDF. Trabaja sobre los mismos
 archivos que abre la aplicación gráfica, así que lo que hace Claude se puede revisar y seguir editando en la app.
 
+**Botón «Claude» en la aplicación**: en la esquina superior derecha, viene encendido (verde, «Claude conectado»)
+y registra RebarFlow en Claude Desktop (la primera vez hay que reiniciar Claude Desktop). Un toque lo apaga (gris):
+el servidor rechaza toda petición al instante. Encendido, la ventana abre los proyectos que Claude pide abrir y recarga
+los que Claude modifica. En el `.zip` de Windows, el servidor es `RebarFlow-MCP.exe`, junto a `RebarFlow.exe`.
+
 Herramientas: `list_shapes`, `list_bars`, `list_projects`, `create_project`, `create_sample_project`, `get_project`,
-`update_project`, `add_element`, `remove_element`, `add_bar_group`, `remove_bar_group`, `calculate`, `export_schedule`.
+`update_project`, `add_element`, `remove_element`, `add_bar_group`, `remove_bar_group`, `calculate`, `export_schedule`, `open_in_app`.
 Los archivos se guardan en la carpeta de trabajo `REBARFLOW_WORKDIR` (por defecto `~/RebarFlow`); no puede salir de ella.
 
 ```bash
